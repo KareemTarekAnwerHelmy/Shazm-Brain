@@ -8,7 +8,7 @@ export default defineConfig({
     host: '0.0.0.0', // Ensure accessible externally
     proxy: {
       '/api': {
-        target: 'http://127.0.0.1:8000',
+        target: 'http://127.0.0.1:8001',
         changeOrigin: true,
       }
     }
@@ -18,7 +18,7 @@ export default defineConfig({
     port: 9000,
     proxy: {
       '/api': {
-        target: 'http://127.0.0.1:8000',
+        target: 'http://127.0.0.1:8001',
         changeOrigin: true,
       }
     }

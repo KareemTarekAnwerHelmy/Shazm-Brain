@@ -1,5 +1,5 @@
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, BarChart, Bar, RadarChart, PolarGrid, PolarAngleAxis, PolarRadiusAxis, Radar } from 'recharts';
-import { UploadCloud, FileText, AlertTriangle, ShieldCheck, Clock, CheckCircle2, Scale, Activity, BrainCircuit, Terminal } from 'lucide-react';
+import { UploadCloud, FileText, AlertTriangle, ShieldCheck, Clock, CheckCircle2, Scale, Activity, BrainCircuit, Terminal, ChevronDown } from 'lucide-react';
 import { useState, useEffect } from 'react';
 import NewAnalysisModal from '../../components/legal/NewAnalysisModal';
 
@@ -9,6 +9,13 @@ interface DashboardData {
     threat_vectors: any[];
     clause_volumes: any[];
     documents: any[];
+    clients: any[];
+    stats: {
+        risk_index: number;
+        nodes_mapped: string;
+        anomalies: number;
+        reg_apis: number;
+    };
 }
 
 const KPICard = ({ title, value, icon: Icon, trend, trendUp, bgClass, textClass, detail }: any) => (
@@ -41,7 +48,7 @@ const KPICard = ({ title, value, icon: Icon, trend, trendUp, bgClass, textClass,
                     {trend}
                 </span>
             </div>
-            <span className="text-slate-500 font-mono text-[10px] uppercase">7 Day Avg</span>
+            <span className="text-slate-500 font-mono text-[10px] uppercase">Lifetime</span>
         </div>
     </div>
 );
@@ -50,6 +57,8 @@ const LegalDashboard = () => {
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [dashboardData, setDashboardData] = useState<DashboardData | null>(null);
     const [isLoading, setIsLoading] = useState(true);
+    const [selectedClientId, setSelectedClientId] = useState<string>('');
+    const [selectedDocumentId, setSelectedDocumentId] = useState<string>('');
 
     useEffect(() => {
         const fetchDashboardData = async () => {
@@ -61,7 +70,14 @@ const LegalDashboard = () => {
                     token = userObj.access_token || '';
                 }
 
-                const response = await fetch('/api/v1/legal/dashboard', {
+                let url = '/api/v1/legal/dashboard?';
+                const params = new URLSearchParams();
+                if (selectedClientId) params.append('client_id', selectedClientId);
+                if (selectedDocumentId) params.append('document_id', selectedDocumentId);
+
+                url += params.toString();
+
+                const response = await fetch(url, {
                     headers: {
                         'Authorization': `Bearer ${token}`
                     }
@@ -81,7 +97,13 @@ const LegalDashboard = () => {
         };
 
         fetchDashboardData();
-    }, []);
+    }, [selectedClientId, selectedDocumentId]);
+
+    // Reset document filter when client changes
+    const handleClientChange = (clientId: string) => {
+        setSelectedClientId(clientId);
+        setSelectedDocumentId('');
+    };
 
     if (isLoading) {
         return (
@@ -102,6 +124,9 @@ const LegalDashboard = () => {
         );
     }
 
+    const selectedClientName = dashboardData.clients.find(c => c.id === selectedClientId)?.name || 'All Scanned Profiles';
+    const stats = dashboardData.stats || { risk_index: 0, nodes_mapped: "0", anomalies: 0, reg_apis: 0 };
+
     return (
         <div className="space-y-6 max-w-[1400px] mx-auto animate-in fade-in slide-in-from-bottom-4 duration-700 relative z-10">
 
@@ -113,30 +138,66 @@ const LegalDashboard = () => {
             }}></div>
 
             {/* Page Header */}
-            <div className="flex justify-between items-end border-b border-slate-800/60 pb-4">
-                <div>
+            <div className="flex flex-col md:flex-row justify-between items-start md:items-end border-b border-slate-800/60 pb-6 gap-6">
+                <div className="flex-1">
                     <div className="flex items-center gap-3 mb-1">
                         <Terminal size={18} className="text-shazam-gold" />
                         <h1 className="text-2xl font-semibold text-white tracking-tight">Legal AI Core View</h1>
                     </div>
                     <p className="text-slate-400 text-sm font-mono flex items-center gap-2">
-                        <span className="text-emerald-500 animate-pulse">●</span> System Status: Nominal | Analyzing 14 Active Nodes
+                        <span className="text-emerald-500 animate-pulse">●</span> System Status: Nominal | Mapping {selectedClientName}
                     </p>
                 </div>
-                <button
-                    onClick={() => setIsModalOpen(true)}
-                    className="flex items-center gap-2 bg-slate-800/80 hover:bg-shazam-gold/20 hover:text-shazam-gold border border-slate-700 hover:border-shazam-gold/50 text-slate-200 px-5 py-2.5 rounded-lg text-sm font-medium transition-all shadow-lg backdrop-blur-md">
-                    <UploadCloud size={16} />
-                    <span>Ingest Document</span>
-                </button>
+
+                <div className="flex flex-wrap items-center gap-4 w-full md:w-auto">
+                    {/* Client Selector Dropdown */}
+                    <div className="relative group min-w-[200px]">
+                        <label className="absolute -top-2 left-3 px-1 bg-[#0b0f17] text-[10px] text-slate-500 font-mono z-10">SELECT NEURAL PROFILE</label>
+                        <select
+                            value={selectedClientId}
+                            onChange={(e) => handleClientChange(e.target.value)}
+                            className="w-full bg-slate-900/50 border border-slate-700 text-white text-sm font-mono rounded-xl px-4 py-2.5 focus:outline-none focus:border-shazam-gold transition-all appearance-none cursor-pointer group-hover:border-slate-600"
+                        >
+                            <option value="">All Scanned Profiles</option>
+                            {dashboardData.clients.map(client => (
+                                <option key={client.id} value={client.id}>{client.name}</option>
+                            ))}
+                        </select>
+                        <ChevronDown size={14} className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-500 pointer-events-none group-hover:text-shazam-gold transition-colors" />
+                    </div>
+
+                    {/* File Selector Dropdown */}
+                    <div className={`relative group min-w-[200px] transition-all duration-300 ${!selectedClientId ? 'opacity-50 pointer-events-none' : 'opacity-100'}`}>
+                        <label className="absolute -top-2 left-3 px-1 bg-[#0b0f17] text-[10px] text-slate-500 font-mono z-10">ANALYSIS FILE</label>
+                        <select
+                            value={selectedDocumentId}
+                            onChange={(e) => setSelectedDocumentId(e.target.value)}
+                            disabled={!selectedClientId}
+                            className="w-full bg-slate-900/50 border border-slate-700 text-white text-sm font-mono rounded-xl px-4 py-2.5 focus:outline-none focus:border-shazam-gold transition-all appearance-none cursor-pointer group-hover:border-slate-600"
+                        >
+                            <option value="">Aggregate client Data</option>
+                            {dashboardData.documents.map(doc => (
+                                <option key={doc.id} value={doc.id}>{doc.name}</option>
+                            ))}
+                        </select>
+                        <ChevronDown size={14} className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-500 pointer-events-none group-hover:text-shazam-gold transition-colors" />
+                    </div>
+
+                    <button
+                        onClick={() => setIsModalOpen(true)}
+                        className="flex items-center gap-2 bg-shazam-gold/10 hover:bg-shazam-gold/20 text-shazam-gold border border-shazam-gold/30 hover:border-shazam-gold/50 px-5 py-2.5 rounded-xl text-sm font-bold transition-all shadow-lg backdrop-blur-md">
+                        <UploadCloud size={16} />
+                        <span>Ingest Document</span>
+                    </button>
+                </div>
             </div>
 
             {/* KPI HUD */}
             <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-                <KPICard title="Risk Index" value="28.4" detail="/ 100" icon={ShieldCheck} trend="-4.2%" trendUp={true} bgClass="bg-emerald-500" textClass="text-emerald-400" />
-                <KPICard title="Nodes Mapped" value="1,432" icon={BrainCircuit} trend="+124" trendUp={true} bgClass="bg-shazam-gold" textClass="text-shazam-gold" />
-                <KPICard title="Anomalies detected" value="14" detail="critical" icon={AlertTriangle} trend="+2" trendUp={false} bgClass="bg-rose-500" textClass="text-rose-400" />
-                <KPICard title="Regulation APIs" value="8" detail="active" icon={Scale} trend="Stable" trendUp={true} bgClass="bg-cyan-500" textClass="text-cyan-400" />
+                <KPICard title="Risk Index" value={stats.risk_index} detail="/ 100" icon={ShieldCheck} trend="Live" trendUp={true} bgClass="bg-emerald-500" textClass="text-emerald-400" />
+                <KPICard title="Nodes Mapped" value={stats.nodes_mapped} icon={BrainCircuit} trend="Verified" trendUp={true} bgClass="bg-shazam-gold" textClass="text-shazam-gold" />
+                <KPICard title="Anomalies detected" value={stats.anomalies} detail="critical" icon={AlertTriangle} trend={stats.anomalies > 0 ? "Active" : "None"} trendUp={stats.anomalies === 0} bgClass="bg-rose-500" textClass="text-rose-400" />
+                <KPICard title="Regulation APIs" value={stats.reg_apis} detail="active" icon={Scale} trend="Stable" trendUp={true} bgClass="bg-cyan-500" textClass="text-cyan-400" />
             </div>
 
             {/* Main Diagnostics Area */}
@@ -311,7 +372,11 @@ const LegalDashboard = () => {
             </div>
 
             {/* New Analysis Modal */}
-            <NewAnalysisModal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} />
+            <NewAnalysisModal
+                isOpen={isModalOpen}
+                onClose={() => setIsModalOpen(false)}
+                clientId={selectedClientId}
+            />
 
         </div>
     );

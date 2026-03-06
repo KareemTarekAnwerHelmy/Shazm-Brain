@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { X, ChevronRight, ChevronLeft, UploadCloud, BrainCircuit, CheckCircle2 } from 'lucide-react';
+import Swal from 'sweetalert2';
 
 const aiStatuses = [
     "Ingesting document texts...",
@@ -73,9 +74,10 @@ const FormTextArea = ({ label, placeholder, rows = 3 }: any) => (
 interface Props {
     isOpen: boolean;
     onClose: () => void;
+    clientId?: string;
 }
 
-const NewAnalysisModal = ({ isOpen, onClose }: Props) => {
+const NewAnalysisModal = ({ isOpen, onClose, clientId }: Props) => {
     const [currentStep, setCurrentStep] = useState(0);
     const [isAnalyzing, setIsAnalyzing] = useState(false);
     const [statusIndex, setStatusIndex] = useState(0);
@@ -105,21 +107,56 @@ const NewAnalysisModal = ({ isOpen, onClose }: Props) => {
 
         setIsAnalyzing(true);
         try {
-            // 1. Analyze Document (OCR + n8n)
+            // Get token from localStorage
+            const userStr = localStorage.getItem('user');
+            let token = '';
+            if (userStr) {
+                const userObj = JSON.parse(userStr);
+                token = userObj.access_token || '';
+            }
+
+            // 1. Analyze Document (Gemini)
             const formData = new FormData();
             formData.append('file', file);
             formData.append('contractType', 'General Review');
             formData.append('urgency', 'High');
             formData.append('stage', 'Just Reviewing');
+            if (clientId) {
+                formData.append('client_id', clientId);
+            }
 
             const analysisResponse = await fetch('/api/v1/analysis/analyze', {
                 method: 'POST',
+                headers: {
+                    'Authorization': `Bearer ${token}`
+                },
                 body: formData,
             });
 
             if (!analysisResponse.ok) {
                 let errText = await analysisResponse.text();
-                throw new Error(`Failed to analyze document: ${errText}`);
+                try {
+                    const errJson = JSON.parse(errText);
+                    if (errJson.detail) errText = errJson.detail;
+                } catch (e) { /* fallback to raw text */ }
+
+                // Clean the error text from technician jargon
+                const cleanError = errText.replace(/Gemini processing error: \d+:|Validation Failed:|Failed to analyze document:/gi, '').trim();
+
+                Swal.fire({
+                    title: '<span style="color: #d2a154; font-family: mono;">Analysis Intercepted</span>',
+                    html: `<div style="color: #cbd5e1; font-family: sans-serif; line-height: 1.6;">${cleanError}</div>`,
+                    icon: 'info',
+                    background: '#0b1120',
+                    confirmButtonColor: '#d2a154',
+                    confirmButtonText: 'Got it',
+                    customClass: {
+                        popup: 'border border-slate-700/50 rounded-2xl shadow-2xl',
+                    }
+                });
+
+                setIsAnalyzing(false);
+                return;
             }
 
             const analysisData = await analysisResponse.json();
@@ -129,6 +166,7 @@ const NewAnalysisModal = ({ isOpen, onClose }: Props) => {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${token}`
                 },
                 body: JSON.stringify(analysisData),
             });
@@ -145,9 +183,9 @@ const NewAnalysisModal = ({ isOpen, onClose }: Props) => {
             a.click();
             a.remove();
             window.URL.revokeObjectURL(url);
-        } catch (error) {
+        } catch (error: any) {
             console.error('Error in AI Pipeline:', error);
-            alert("Analysis failed. Please check the console or ensure your n8n Webhook is active and correctly configured.");
+            alert(`Analysis failed: ${error.message || 'Unknown error'}. Please check the console for details.`);
         } finally {
             setIsAnalyzing(false);
             setCurrentStep(0);
